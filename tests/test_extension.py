@@ -87,7 +87,7 @@ def test_write_project_makes_one_app_per_schedule(meltano_project):
     assert (app / "extract" / "catalog.json").is_file()
     assert not (app / ".env").exists()
     assert not (app / ".meltano").exists()
-    assert yaml.safe_load((app / "config.yml").read_text()) == {
+    assert yaml.safe_load((app / "pdt.yml").read_text()) == {
         "schedule": "daily", "env": {"optional": ["TAP_GITHUB_TOKEN", "TARGET_POSTGRES_PASSWORD"]}}
     run_py = (app / "run.py").read_text()
     assert '"pdt-cli[apps]==' in run_py and '"meltano==4.2.0"' in run_py
@@ -95,7 +95,7 @@ def test_write_project_makes_one_app_per_schedule(meltano_project):
     assert "ENVIRONMENT = 'prod'" in run_py
     compile(run_py, "run.py", "exec")
     dockerfile = (app / "Dockerfile").read_text()
-    assert ('COPY [".", "/srv/warehouse"]\nWORKDIR "/srv/warehouse/daily-sync-prod"\n'
+    assert ('COPY --chown=pdt:pdt [".", "/srv/warehouse"]\nWORKDIR "/srv/warehouse/daily-sync-prod"\n'
             'ENV PDT_PROJECT="/srv/warehouse" ') in dockerfile
     assert yaml.safe_load((ext.stage / "pdt.yml").read_text()) == {
         "platform": {"provider": "aws", "region": "us-east-2"}}
@@ -113,7 +113,7 @@ def test_each_app_lists_only_the_env_names_its_job_reads(meltano_project, monkey
     ext = Pdt()
     ext.write_project([Schedule("github", "daily", ["a"], ("tap-github", "target-postgres")),
                        Schedule("models", "daily", ["b"], ("dbt", "target-postgres"))])
-    optional = {app: yaml.safe_load((ext.stage / app / "config.yml").read_text())["env"]["optional"]
+    optional = {app: yaml.safe_load((ext.stage / app / "pdt.yml").read_text())["env"]["optional"]
                 for app in ("github-prod", "models-prod")}
     assert optional == {
         "github-prod": ["GITHUB_ORG", "TAP_GITHUB_START_DATE", "TAP_GITHUB_TOKEN", "TARGET_POSTGRES_PASSWORD"],
@@ -153,7 +153,7 @@ environments:
 def test_a_plugin_with_no_setting_values_adds_no_name(meltano_project):
     ext = Pdt()
     ext.write_project([Schedule("empty", "daily", ["e"], ("tap-empty", "target-postgres"))])
-    assert yaml.safe_load((ext.stage / "empty-prod" / "config.yml").read_text())["env"] == {
+    assert yaml.safe_load((ext.stage / "empty-prod" / "pdt.yml").read_text())["env"] == {
         "optional": ["TARGET_POSTGRES_PASSWORD"]}
     with pytest.raises(PdtMeltanoError, match="FileNotFoundError"):
         ext.setting_env_names("tap-broken")
@@ -196,7 +196,7 @@ def test_the_project_settings_names_go_to_every_job(meltano_project, monkeypatch
         "tap-github": {"STATE_BUCKET", "MELTANO_STATS", "PROD_STATE", "GITHUB_ORG"},
         "target-postgres": {"STATE_BUCKET", "MELTANO_STATS", "PROD_STATE", "PROD_HOST"}}
     ext.write_project([Schedule("sync", "daily", ["j"], ("target-postgres",))])
-    assert yaml.safe_load((ext.stage / "sync-prod" / "config.yml").read_text())["env"]["optional"] == [
+    assert yaml.safe_load((ext.stage / "sync-prod" / "pdt.yml").read_text())["env"]["optional"] == [
         "PROD_HOST", "PROD_STATE", "STATE_BUCKET", "TARGET_POSTGRES_PASSWORD"]
 
 
@@ -204,7 +204,7 @@ def test_the_names_of_this_pdt_plugin_stay_out(meltano_project, monkeypatch):
     monkeypatch.setenv("PDT_AWS_CONFIG_DIR", "/x")
     ext = Pdt()
     ext.write_project([Schedule("describe", "daily", ["d"], ("pdt-aws", "tap-github"))])
-    assert yaml.safe_load((ext.stage / "describe-prod" / "config.yml").read_text())["env"] == {
+    assert yaml.safe_load((ext.stage / "describe-prod" / "pdt.yml").read_text())["env"] == {
         "optional": ["TAP_GITHUB_TOKEN"]}
 
 
@@ -215,7 +215,7 @@ def test_only_deploy_and_secrets_find_the_env_names(meltano_project, monkeypatch
     ext = Pdt()
     monkeypatch.setattr(ext, "schedules", lambda: [Schedule("daily-sync", "daily", ["sync"], ("tap-github",))])
     monkeypatch.setattr(ext, "pdt", lambda *args: 0)
-    config = ext.stage / "daily-sync-prod" / "config.yml"
+    config = ext.stage / "daily-sync-prod" / "pdt.yml"
     finds = []
     for command in ("list", "deploy", "logs", "secrets", None):
         calls.clear()
@@ -241,7 +241,7 @@ def test_the_image_keeps_a_project_folder_with_a_space_under_srv(tmp_path, melta
     ext.write_project([Schedule("daily-sync", "daily", ["sync"])])
     assert ext.stage.name == "usr warehouse"
     dockerfile = (ext.stage / "daily-sync-prod" / "Dockerfile").read_text()
-    assert ('COPY [".", "/srv/usr warehouse"]\nWORKDIR "/srv/usr warehouse/daily-sync-prod"\n'
+    assert ('COPY --chown=pdt:pdt [".", "/srv/usr warehouse"]\nWORKDIR "/srv/usr warehouse/daily-sync-prod"\n'
             'ENV PDT_PROJECT="/srv/usr warehouse" ') in dockerfile
 
 
@@ -267,11 +267,23 @@ def test_write_project_keeps_what_pdt_wrote_back(meltano_project):
 def test_write_project_keeps_what_pdt_wrote_into_an_app_config(meltano_project):
     ext = Pdt()
     ext.write_project([Schedule("daily-sync", "daily", ["sync"])])
-    config = ext.stage / "daily-sync-prod" / "config.yml"
+    config = ext.stage / "daily-sync-prod" / "pdt.yml"
     config.write_text(config.read_text() + "pause: true\nenabled: false\n")
     ext.write_project([Schedule("daily-sync", "hourly", ["sync"])])
     assert yaml.safe_load(config.read_text()) == {
         "schedule": "hourly", "env": {"optional": []}, "enabled": False, "pause": True}
+
+
+def test_an_app_config_yml_of_an_earlier_version_becomes_pdt_yml(meltano_project):
+    ext = Pdt()
+    app = ext.stage / "daily-sync-prod"
+    app.mkdir(parents=True)
+    (app / "run.py").write_text("")
+    (app / "config.yml").write_text("schedule: daily\nenv:\n  optional: [TAP_GITHUB_TOKEN]\npause: true\n")
+    ext.write_project([Schedule("daily-sync", "hourly", ["sync"])], find_env=False)
+    assert not (app / "config.yml").exists()
+    assert yaml.safe_load((app / "pdt.yml").read_text()) == {
+        "schedule": "hourly", "env": {"optional": ["TAP_GITHUB_TOKEN"]}, "pause": True}
 
 
 def test_only_the_declared_settings_go_to_platform_for_pdt_to_check(meltano_project, monkeypatch):
@@ -493,12 +505,15 @@ def use_plugin(monkeypatch, name, provider):
 
 
 def fake_pdt_alerts(monkeypatch, alerts, ran=None):
-    """Write what `pdt alerts setup` or a deploy's alerts offer writes, with pdt's own functions."""
+    """Write what `pdt alerts setup` or a deploy's alerts offer writes, with pdt's own functions.
+    Like pdt, `--help` writes nothing."""
     def run(args, env, **kwargs):
         from dotenv import set_key
         from pdt import config
         if ran is not None:
             ran.append(env["PDT_PROJECT"])
+        if "--help" in args:
+            return SimpleNamespace(returncode=0)
         monkeypatch.setenv("PDT_PROJECT", env["PDT_PROJECT"])
         config.save_root_alerts(alerts)
         set_key(Path(env["PDT_PROJECT"]) / ".env", "SLACK_WEBHOOK_ALERTS", "https://hooks.slack.com/x",
@@ -578,7 +593,6 @@ def test_alerts_setup_on_a_missing_folder_writes_the_shared_file_and_every_plugi
     from pdt import config
     monkeypatch.setenv("PDT_PROJECT", str(azure.stage))
     assert "SLACK_WEBHOOK_ALERTS" in config.env_spec(config.merged_app("daily-sync-prod"))["required"]
-    assert not (azure.stage / "daily-sync-prod" / "pdt.yml").exists()
 
 
 def test_alerts_setup_replaces_the_alerts_and_keeps_comments(meltano_project, monkeypatch):
