@@ -1,6 +1,6 @@
 # pdt-meltano
 
-pdt-meltano is a Meltano utility that wraps `pdt`. It runs your Meltano job schedules in your own cloud account. Each job schedule in `meltano.yml` becomes a scheduled container job. [AutoIDM](https://www.autoidm.com/) makes pdt-meltano and [pdt](https://github.com/AutoIDM/pdt).
+pdt-meltano is a Meltano utility that wraps `pdt`. It runs your Meltano job schedules in your own cloud account. Each job schedule in `meltano.yml` becomes a scheduled container job. [AutoIDM](https://www.autoidm.com/?utm_source=pdt_meltano&utm_medium=referral&utm_campaign=pdt) makes pdt-meltano and [pdt](https://github.com/AutoIDM/pdt).
 
 ## Why use pdt-meltano
 
