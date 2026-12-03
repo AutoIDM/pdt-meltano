@@ -65,7 +65,7 @@ def meltano_project(tmp_path, monkeypatch):
 
     def fake_meltano(*args, cwd):
         if args == ("--version",):
-            return "meltano, version 4.2.0\n"
+            return "meltano, version 4.4.1\n"
         if args[2:4] == ("config", "print"):
             if args[4] in ("tap-empty", "tap-broken") and args[5] == "--format=env":
                 raise PdtMeltanoError("`meltano config print` failed:\nFileNotFoundError")
@@ -90,7 +90,7 @@ def test_write_project_makes_one_app_per_schedule(meltano_project):
     assert yaml.safe_load((app / "config.yml").read_text()) == {
         "schedule": "daily", "env": {"optional": ["TAP_GITHUB_TOKEN", "TARGET_POSTGRES_PASSWORD"]}}
     run_py = (app / "run.py").read_text()
-    assert '"pdt-cli[apps]==' in run_py and '"meltano==4.2.0"' in run_py
+    assert '"pdt-cli[apps]==' in run_py and '"meltano==4.4.1"' in run_py
     assert "JOB = ['sync']" in run_py
     assert "ENVIRONMENT = 'prod'" in run_py
     compile(run_py, "run.py", "exec")
