@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.14'",
@@ -465,7 +465,7 @@ wheels = [
 
 [[package]]
 name = "pdt-cli"
-version = "0.1.9"
+version = "0.1.17"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "argcomplete" },
@@ -479,9 +479,9 @@ dependencies = [
     { name = "rich-argparse" },
     { name = "shellingham" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/19/8f/c8339b563cf0943e1bdb931293dd2d04ead72f9224372d438b89754092d1/pdt_cli-0.1.9.tar.gz", hash = "sha256:9fc4b51042ff0655ddb866e6c6ccb456869b812d627fbbdffc81aa6a22aed19b", size = 441742, upload-time = "2026-10-14T13:52:16.133Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/06/75/0b99955c9a70378978010c7b6d0a284de2c51faa5ed2b22ff9968aedeaa3/pdt_cli-0.1.17.tar.gz", hash = "sha256:9de6a4338d24d4684bf01d5a949d57366fa4bfc727915e427caf57b5d7fddb5c", size = 648339, upload-time = "2026-12-03T17:37:15.814Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/81/35/02ee146d69881285e87c29881b34ed482fc6041cd4e0c0c760014e12d49f/pdt_cli-0.1.9-py3-none-any.whl", hash = "sha256:62aecaa30424670efa638684a8ab7717a1fc8ea7c6c3ed3c43d7ba9a58f0d65e", size = 302882, upload-time = "2026-10-14T13:52:14.14Z" },
+    { url = "https://files.pythonhosted.org/packages/26/a0/06a8c9f9bdee057b5d1b092bd8820fc5338ebd378427d2b3efd6d030a85b/pdt_cli-0.1.17-py3-none-any.whl", hash = "sha256:f42112252b4a4531650e94f5ec7c161b3aa78405198345947688ed03d7fce838", size = 409079, upload-time = "2026-12-03T17:37:14.462Z" },
 ]
 
 [[package]]
@@ -504,7 +504,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "meltano-edk", specifier = ">=0.6,<0.7" },
-    { name = "pdt-cli", specifier = ">=0.1.9,<0.2" },
+    { name = "pdt-cli", specifier = ">=0.1.17,<0.2" },
     { name = "python-dotenv" },
     { name = "pyyaml" },
     { name = "typer", specifier = ">=0.12" },

@@ -14,7 +14,7 @@ install` empties the run folder Meltano gives the plugin,
 .meltano/run/<plugin name>/, but keeps this folder, so what pdt writes
 there lasts: the deployed list, and the keys pdt saves on a deploy. Each
 app folder is a copy of the Meltano project plus three generated files:
-run.py, which runs the schedule's job; config.yml, which holds its cron;
+run.py, which runs the schedule's job; pdt.yml, which holds its cron;
 and a Dockerfile, which installs the schedule's plugins when the image is
 built.
 
@@ -27,9 +27,12 @@ The image holds no .env. A deploy sends the job the env values it reads as
 the app's cloud secret: the setting env names of the job's plugins, from
 `meltano config print --format=env`, and each $NAME in those plugins'
 blocks and in the project settings of meltano.yml, when .env or the shell
-gives it a value. config.yml lists them under env: optional:. Only deploy
-and secrets find them again; the other commands keep the list. pdt adds
-the alert webhooks itself.
+gives it a value. The app's pdt.yml lists them under env: optional:. Only
+deploy and secrets find them again; the other commands keep the list. pdt
+adds the alert webhooks itself.
+
+The image runs run.py through pdt's lifecycle.py, as the image pdt generates
+does, so a deployed run sends the job: events, such as job:run-failed.
 
 Every setting of the Hub entries goes under platform: in pdt.yml, so pdt
 checks it. Another env var with the plugin's prefix does not. The provider
@@ -65,7 +68,7 @@ from dotenv import dotenv_values, set_key
 from meltano.edk import models
 from meltano.edk.extension import DescribeFormat, ExtensionBase
 from pdt import config as pdt_config
-from pdt.deploy_common import BASE_IMAGE
+from pdt.deploy_common import APP_UID, APP_USER, BASE_IMAGE, ENTRYPOINT
 
 # The provider setting of each Hub entry, and the pdt provider it names.
 PROVIDERS = {"aws": "aws", "azure": "azure", "gcloud": "google-cloud"}
@@ -76,7 +79,7 @@ SETTINGS = ("provider", "region", "timezone", "account", "profile", "subscriptio
             "resource_group", "environment", "project")
 # pdt saves these into pdt.yml on the first deploy.
 WRITTEN_BACK = ("account", "profile", "project", "subscription")
-# pdt saves these into an app's config.yml with `pdt pause` and when deploy --all disables an app.
+# pdt saves these into an app's pdt.yml with `pdt pause` and when deploy --all disables an app.
 APP_WRITTEN_BACK = ("enabled", "pause")
 # The pdt commands that take an app name. pdt-meltano gives them the app of a schedule.
 APP_COMMANDS = ("run", "deploy", "login", "destroy", "pause", "unpause", "secrets", "storage",
@@ -106,7 +109,7 @@ ENVIRONMENT = {environment!r}
 
 
 def main() -> int:
-    if sys.argv[1:] == ["install"]:
+    if sys.argv[1:] == ["--install-only"]:
         return subprocess.run(
             ["meltano", "--environment", ENVIRONMENT, "install", "--schedule", SCHEDULE]).returncode
     load_env_json()
@@ -130,15 +133,20 @@ STARTER = """\
 #     events: [app:deploy-completed, app:deploy-failed, job:run-failed]
 """
 
-DOCKERFILE = f"FROM {BASE_IMAGE}\n" + """\
+DOCKERFILE = f"""\
+FROM {BASE_IMAGE}
 RUN apt-get update && apt-get install -y --no-install-recommends git \\
     && rm -rf /var/lib/apt/lists/*
-COPY [".", {project}]
-WORKDIR {workdir}
-ENV PDT_PROJECT={project} NO_COLOR=1 PYTHONUNBUFFERED=1 MELTANO_SEND_ANONYMOUS_USAGE_STATS=false
-RUN uv sync --script run.py && uv run --script run.py install
-ENTRYPOINT ["sh", "-c", "uv run --script run.py; code=$?; echo \\"pdt: exit $code\\"; exit $code"]
-"""
+RUN useradd --uid {APP_UID} --user-group --create-home {APP_USER} \\
+    && mkdir -p {{workdir}} && chown -R {APP_USER}:{APP_USER} {{project}}
+USER {APP_USER}
+COPY --chown={APP_USER}:{APP_USER} .pdt-lifecycle /opt/pdt-lifecycle
+RUN uv sync --script /opt/pdt-lifecycle/pdt/lifecycle.py
+COPY --chown={APP_USER}:{APP_USER} [".", {{project}}]
+WORKDIR {{workdir}}
+ENV PDT_PROJECT={{project}} NO_COLOR=1 PYTHONUNBUFFERED=1 MELTANO_SEND_ANONYMOUS_USAGE_STATS=false
+RUN uv sync --script run.py && uv run --script run.py --install-only
+""" + ENTRYPOINT.replace("{start}", "uv run --script run.py")
 
 
 class PdtMeltanoError(Exception):
@@ -267,8 +275,9 @@ class Pdt(ExtensionBase):
 
         An app folder whose schedule is gone is removed, unless it is still
         deployed: destroy needs the folder to find what to remove. Without
-        `find_env`, each app keeps the env names its config.yml lists, because
-        finding them takes a Meltano call for each plugin.
+        `find_env`, each app keeps the env names its pdt.yml lists, because
+        finding them takes a Meltano call for each plugin. An app that
+        pdt-meltano 0.1.2 or earlier wrote has config.yml in place of pdt.yml.
         """
         provider = PROVIDERS.get(self.provider)
         if provider is None:
@@ -298,8 +307,8 @@ class Pdt(ExtensionBase):
         for schedule in schedules:
             name = app_name(schedule.name, self.environment)
             folder = self.stage / name
-            config = folder / "config.yml"
-            own = load_yaml(config)
+            config = folder / "pdt.yml"
+            own = load_yaml(config if config.is_file() else folder / "config.yml")
             kept = {key: own[key] for key in APP_WRITTEN_BACK if key in own}
             optional = env_names.get(schedule.name, (own.get("env") or {}).get("optional") or [])
             shutil.rmtree(folder, ignore_errors=True)
